@@ -8,6 +8,10 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# Texte in der gespeicherten Sprache; die Aufrufer setzen mit Setze-Sprache ihren Schalter -Sprache durch
+. (Join-Path $PSScriptRoot 'sprache.ps1')
+Setze-Sprache ''
+
 $script:AufgabenOrdner = '\UAC-Frei\'
 $script:DatenOrdner     = Join-Path $PSScriptRoot 'daten'
 $script:EintraegeDatei  = Join-Path $script:DatenOrdner 'eintraege.json'
@@ -50,7 +54,7 @@ function Lade-Eintraege {
         if ($null -eq $d) { return @() }
         return @($d)
     } catch {
-        throw "Die Liste $($script:EintraegeDatei) ist beschädigt: $($_.Exception.Message)"
+        throw (T 'Die Liste {0} ist beschädigt: {1}' $script:EintraegeDatei $_.Exception.Message)
     }
 }
 
@@ -83,7 +87,7 @@ function Setze-AdminFlag([string]$Pfad, [bool]$An) {
 }
 
 function Hole-Verknuepfung([string]$Pfad) {
-    if (-not (Test-Path -LiteralPath $Pfad -PathType Leaf)) { throw "Verknüpfung nicht gefunden: $Pfad" }
+    if (-not (Test-Path -LiteralPath $Pfad -PathType Leaf)) { throw (T 'Verknüpfung nicht gefunden: {0}' $Pfad) }
     $voll = (Resolve-Path -LiteralPath $Pfad).ProviderPath
     $sh = New-Object -ComObject WScript.Shell
     try {
@@ -120,7 +124,7 @@ function Setze-Verknuepfung([string]$Pfad, [hashtable]$Felder) {
                 'Beschreibung'  { $l.Description      = $wert }
                 # erlaubt sind nur 1 (normal), 3 (maximiert), 7 (minimiert)
                 'Fensterstil'   { $l.WindowStyle = if ([int]$Felder[$k] -in @(1, 3, 7)) { [int]$Felder[$k] } else { 1 } }
-                default         { throw "Unbekanntes Feld der Verknüpfung: $k" }
+                default         { throw (T 'Unbekanntes Feld der Verknüpfung: {0}' $k) }
             }
         }
         $l.Save()
@@ -169,10 +173,11 @@ function Finde-PassendeVerknuepfungen([string]$Ziel, [string]$Argumente, [string
 # ---------------------------------------------------------------- Prüfungen
 
 # Verlangt die EXE laut Manifest Adminrechte? Sucht im Datenstrom nach den Manifest-Begriffen.
+# Liefert Art (fester Begriff für Vergleiche) und Text (Anzeige).
 function Hole-Rechtebedarf([string]$Exe) {
     try {
         $info = Get-Item -LiteralPath $Exe
-        if ($info.Length -gt 200MB) { return 'unbekannt (Datei zu groß zum Prüfen)' }
+        if ($info.Length -gt 200MB) { return [pscustomobject]@{ Art = 'unbekannt'; Text = (T 'unbekannt (Datei zu groß zum Prüfen)') } }
         $fs = [IO.File]::OpenRead($Exe)
         try {
             $puffer = New-Object byte[] (1MB)
@@ -187,13 +192,13 @@ function Hole-Rechtebedarf([string]$Exe) {
                 # Überlappung, damit ein Begriff an der Blockgrenze nicht verloren geht
                 $rest = $text.Substring([Math]::Max(0, $text.Length - 64))
             }
-            if     ($gefunden.ContainsKey('requireAdministrator')) { 'verlangt immer Adminrechte (requireAdministrator)' }
-            elseif ($gefunden.ContainsKey('highestAvailable'))     { 'verlangt die höchsten verfügbaren Rechte (highestAvailable)' }
-            elseif ($gefunden.ContainsKey('asInvoker'))            { 'fordert beim Start keine Adminrechte (asInvoker)' }
-            else                                                   { 'kein Manifest gefunden' }
+            if     ($gefunden.ContainsKey('requireAdministrator')) { [pscustomobject]@{ Art = 'requireAdministrator'; Text = (T 'verlangt immer Adminrechte (requireAdministrator)') } }
+            elseif ($gefunden.ContainsKey('highestAvailable'))     { [pscustomobject]@{ Art = 'highestAvailable'; Text = (T 'verlangt die höchsten verfügbaren Rechte (highestAvailable)') } }
+            elseif ($gefunden.ContainsKey('asInvoker'))            { [pscustomobject]@{ Art = 'asInvoker'; Text = (T 'fordert beim Start keine Adminrechte (asInvoker)') } }
+            else                                                   { [pscustomobject]@{ Art = 'keinManifest'; Text = (T 'kein Manifest gefunden') } }
         } finally { $fs.Dispose() }
     } catch {
-        "nicht prüfbar ($($_.Exception.Message))"
+        [pscustomobject]@{ Art = 'unbekannt'; Text = (T 'nicht prüfbar ({0})' $_.Exception.Message) }
     }
 }
 
@@ -282,7 +287,7 @@ function Neue-Aufgabe {
         [string]$Argumente = '',
         [string]$Arbeitsordner = ''
     )
-    if (-not (Test-Erhoeht)) { throw 'Zum Anlegen einer Aufgabe mit höchsten Privilegien sind Adminrechte nötig.' }
+    if (-not (Test-Erhoeht)) { throw (T 'Zum Anlegen einer Aufgabe mit höchsten Privilegien sind Adminrechte nötig.') }
 
     $aktionArgs = @{ Execute = $Ziel }
     if ($Argumente)                                        { $aktionArgs.Argument         = $Argumente }
@@ -301,7 +306,7 @@ function Neue-Aufgabe {
     $einst.DisallowStartIfOnBatteries = $false
 
     Register-ScheduledTask -TaskPath $script:AufgabenOrdner -TaskName $Name -Action $aktion `
-        -Principal $prinzipal -Settings $einst -Description "UAC-Frei: startet $Ziel mit Adminrechten ohne Abfrage" `
+        -Principal $prinzipal -Settings $einst -Description (T 'UAC-Frei: startet {0} mit Adminrechten ohne Abfrage' $Ziel) `
         -Force | Out-Null
     "$($script:AufgabenOrdner)$Name".TrimStart('\')
 }
@@ -315,7 +320,7 @@ function Entferne-Aufgabe([string]$Name) {
 }
 
 function Starte-Aufgabe([string]$Name) {
-    if (-not (Hole-Aufgabe $Name)) { throw "Aufgabe '$Name' ist nicht (mehr) vorhanden." }
+    if (-not (Hole-Aufgabe $Name)) { throw (T 'Aufgabe ''{0}'' ist nicht (mehr) vorhanden.' $Name) }
     Start-ScheduledTask -TaskPath $script:AufgabenOrdner -TaskName $Name
 }
 
@@ -324,35 +329,36 @@ function Starte-Aufgabe([string]$Name) {
 # Prüft eine Verknüpfung und liefert alles, was die Oberfläche vor dem Umbau anzeigen soll.
 function Pruefe-Verknuepfung([string]$LnkPfad, [switch]$OhneSuche) {
     $v = Hole-Verknuepfung $LnkPfad
-    $fehler = $null; $warnungen = @()
+    $fehler = $null; $warnungen = @(); $ohneStartmenue = $false
 
     if (Test-IstUmgebaut $v) {
-        $fehler = 'Diese Verknüpfung startet schon eine geplante Aufgabe. Zum Ändern erst zurücknehmen.'
+        $fehler = T 'Diese Verknüpfung startet schon eine geplante Aufgabe. Zum Ändern erst zurücknehmen.'
     } elseif (-not $v.Ziel) {
-        $fehler = 'Die Verknüpfung hat kein Programm als Ziel (vielleicht eine Store-App oder ein Ordner).'
+        $fehler = T 'Die Verknüpfung hat kein Programm als Ziel (vielleicht eine Store-App oder ein Ordner).'
     } elseif (-not (Test-Path -LiteralPath $v.Ziel -PathType Leaf)) {
-        $fehler = "Das Ziel der Verknüpfung gibt es nicht: $($v.Ziel)"
+        $fehler = T 'Das Ziel der Verknüpfung gibt es nicht: {0}' $v.Ziel
     } elseif ([IO.Path]::GetExtension($v.Ziel) -notin @('.exe', '.com')) {
-        $fehler = "Das Ziel ist kein Programm: $($v.Ziel)"
+        $fehler = T 'Das Ziel ist kein Programm: {0}' $v.Ziel
     } elseif ($v.Ziel -like "$env:ProgramFiles\WindowsApps\*") {
-        $fehler = 'Store-Apps lassen sich nicht über eine geplante Aufgabe starten.'
+        $fehler = T 'Store-Apps lassen sich nicht über eine geplante Aufgabe starten.'
     }
 
     $eintraege = Lade-Eintraege
     if (-not $fehler -and ($eintraege | Where-Object { $_.Lnk -ieq $v.Pfad })) {
-        $fehler = 'Diese Verknüpfung steht schon in der Liste.'
+        $fehler = T 'Diese Verknüpfung steht schon in der Liste.'
     }
 
     $bedarf = $null
     $unsicher = @()
     if (-not $fehler) {
-        $bedarf = Hole-Rechtebedarf $v.Ziel
-        if ($bedarf -like 'fordert beim Start keine*' -or $bedarf -like 'kein Manifest*') {
-            $warnungen += 'Das Programm fordert beim Start selbst keine Adminrechte an. Die Abfrage kommt dann erst aus dem Programm heraus (wie beim Task-Manager) oder von einem Updater. Über die Aufgabe läuft es von Anfang an mit Adminrechten, die Abfrage entfällt dadurch meist trotzdem – sicher ist das aber nicht.'
+        $b = Hole-Rechtebedarf $v.Ziel
+        $bedarf = $b.Text
+        if ($b.Art -in @('asInvoker', 'keinManifest')) {
+            $warnungen += T 'Das Programm fordert beim Start selbst keine Adminrechte an. Die Abfrage kommt dann erst aus dem Programm heraus (wie beim Task-Manager) oder von einem Updater. Über die Aufgabe läuft es von Anfang an mit Adminrechten, die Abfrage entfällt dadurch meist trotzdem – sicher ist das aber nicht.'
         }
         $unsicher = @(Test-SchreibbarOhneAdmin $v.Ziel)
         if ($unsicher.Count) {
-            $warnungen += "Die Programmdatei oder ihr Ordner lässt sich ohne Adminrechte ändern (betrifft: $($unsicher -join ', ')). Dann könnte jedes Programm die Datei austauschen und bekäme über die Aufgabe still Adminrechte. Besser nur für Programme unter 'Program Files' verwenden."
+            $warnungen += T 'Die Programmdatei oder ihr Ordner lässt sich ohne Adminrechte ändern (betrifft: {0}). Dann könnte jedes Programm die Datei austauschen und bekäme über die Aufgabe still Adminrechte. Besser nur für Programme unter ''Program Files'' verwenden.' ($unsicher -join ', ')
         }
     }
 
@@ -366,7 +372,8 @@ function Pruefe-Verknuepfung([string]$LnkPfad, [switch]$OhneSuche) {
             $weitere = @(Finde-PassendeVerknuepfungen $v.Ziel $v.Argumente $v.Pfad |
                 Where-Object { $bekannt -notcontains $_ })
             if (-not (Test-ImStartmenue $v.Pfad) -and -not @($weitere | Where-Object { Test-ImStartmenue $_ }).Count) {
-                $warnungen += 'Im Startmenü gibt es keine Verknüpfung auf dieses Programm (mit denselben Argumenten). Der Start über das Startmenü fragt deshalb weiter nach – ohne Abfrage startet es nur über die gewählte Verknüpfung.'
+                $ohneStartmenue = $true
+                $warnungen += T 'Im Startmenü gibt es keine Verknüpfung auf dieses Programm (mit denselben Argumenten). Der Start über das Startmenü fragt deshalb weiter nach – ohne Abfrage startet es nur über die gewählte Verknüpfung.'
             }
         }
     }
@@ -379,6 +386,7 @@ function Pruefe-Verknuepfung([string]$LnkPfad, [switch]$OhneSuche) {
         Unsicher     = $unsicher
         Aufgabenname = $aufgabenname
         Weitere      = $weitere
+        OhneStartmenue = $ohneStartmenue
     }
 }
 
@@ -397,7 +405,7 @@ function Baue-Um($Pruefung, [string]$VorhandeneAufgabe) {
     Copy-Item -LiteralPath $v.Pfad -Destination $sicherung -Force
 
     if ($VorhandeneAufgabe) {
-        if (-not (Test-AufgabeVorhanden $name)) { throw "Aufgabe '$name' ist nicht vorhanden." }
+        if (-not (Test-AufgabeVorhanden $name)) { throw (T 'Aufgabe ''{0}'' ist nicht vorhanden.' $name) }
         $aufgabe = "$($script:AufgabenOrdner)$name".TrimStart('\')
     } else {
         $aufgabe = Neue-Aufgabe -Name $name -Ziel $v.Ziel -Argumente $v.Argumente -Arbeitsordner $v.Arbeitsordner
@@ -412,7 +420,7 @@ function Baue-Um($Pruefung, [string]$VorhandeneAufgabe) {
             Arbeitsordner = ''
             Symbol        = $symbol
             Fensterstil   = 7   # minimiert – das Fenster von schtasks bleibt unsichtbar
-            Beschreibung  = "UAC-Frei: startet $($v.Ziel) über die Aufgabe $aufgabe (ohne UAC-Abfrage)"
+            Beschreibung  = T 'UAC-Frei: startet {0} über die Aufgabe {1} (ohne UAC-Abfrage)' $v.Ziel $aufgabe
         }
         # Entscheidend: War an der Verknüpfung „Als Administrator ausführen“ gesetzt, würde Windows
         # sonst weiter nachfragen – jetzt für schtasks.exe. Die Rücknahme setzt das Flag zurück.
@@ -486,19 +494,19 @@ function Nimm-Zurueck($Eintrag) {
             $alsAdmin = $false
             if ($Eintrag.PSObject.Properties.Name -contains 'AlsAdmin') { $alsAdmin = [bool]$Eintrag.AlsAdmin }
             Setze-AdminFlag $Eintrag.Lnk $alsAdmin
-            $meldungen += "Verknüpfung zurückgesetzt: $($Eintrag.Lnk)$(if ($alsAdmin) { ' (mit „Als Administrator ausführen“)' })"
+            $meldungen += if ($alsAdmin) { T 'Verknüpfung zurückgesetzt: {0} (mit „Als Administrator ausführen“)' $Eintrag.Lnk } else { T 'Verknüpfung zurückgesetzt: {0}' $Eintrag.Lnk }
         } else {
-            $meldungen += "Verknüpfung zeigt schon nicht mehr auf eine Aufgabe – unverändert gelassen: $($Eintrag.Lnk)"
+            $meldungen += T 'Verknüpfung zeigt schon nicht mehr auf eine Aufgabe – unverändert gelassen: {0}' $Eintrag.Lnk
         }
     } else {
-        $meldungen += "Verknüpfung nicht mehr vorhanden: $($Eintrag.Lnk)"
+        $meldungen += T 'Verknüpfung nicht mehr vorhanden: {0}' $Eintrag.Lnk
     }
 
     # Die Aufgabe nur löschen, wenn keine andere Verknüpfung derselben App sie noch startet
     $andere = @(Hole-Geschwister $Eintrag | Where-Object { $_.Lnk -ine $Eintrag.Lnk })
-    if ($andere.Count) { $meldungen += "Aufgabe bleibt, $($andere.Count) weitere Verknüpfung(en) starten sie noch: $($Eintrag.Aufgabenpfad)" }
-    elseif (Entferne-Aufgabe $Eintrag.Aufgabe) { $meldungen += "Aufgabe gelöscht: $($Eintrag.Aufgabenpfad)" }
-    else { $meldungen += "Aufgabe war nicht mehr vorhanden: $($Eintrag.Aufgabenpfad)" }
+    if ($andere.Count) { $meldungen += T 'Aufgabe bleibt, {0} weitere Verknüpfung(en) starten sie noch: {1}' $andere.Count $Eintrag.Aufgabenpfad }
+    elseif (Entferne-Aufgabe $Eintrag.Aufgabe) { $meldungen += T 'Aufgabe gelöscht: {0}' $Eintrag.Aufgabenpfad }
+    else { $meldungen += T 'Aufgabe war nicht mehr vorhanden: {0}' $Eintrag.Aufgabenpfad }
 
     Speichere-Eintraege @(Lade-Eintraege | Where-Object { $_.Lnk -ine $Eintrag.Lnk -or $_.Aufgabe -ine $Eintrag.Aufgabe })
     $meldungen
@@ -512,17 +520,17 @@ function Nimm-ZurueckAlle($Eintrag) {
     $meldungen
 }
 
-# Zustand eines Eintrags für die Liste in der Oberfläche
+# Zustand eines Eintrags für die Liste in der Oberfläche: Ok (ja/nein) und Text (Anzeige)
 function Hole-Zustand($Eintrag) {
     [array]$teile = @()
-    if (-not (Test-AufgabeVorhanden $Eintrag.Aufgabe)) { $teile += 'Aufgabe fehlt' }
-    if (-not (Test-Path -LiteralPath $Eintrag.Lnk -PathType Leaf)) { $teile += 'Verknüpfung fehlt' }
+    if (-not (Test-AufgabeVorhanden $Eintrag.Aufgabe)) { $teile += T 'Aufgabe fehlt' }
+    if (-not (Test-Path -LiteralPath $Eintrag.Lnk -PathType Leaf)) { $teile += T 'Verknüpfung fehlt' }
     else {
         $jetzt = Hole-Verknuepfung $Eintrag.Lnk
-        if (-not (Test-IstUmgebaut $jetzt)) { $teile += 'Verknüpfung wieder original' }
+        if (-not (Test-IstUmgebaut $jetzt)) { $teile += T 'Verknüpfung wieder original' }
         # damit fragt Windows trotz Umbau weiter nach
-        elseif ($jetzt.AlsAdmin) { $teile += 'fragt noch nach (Admin-Haken gesetzt)' }
+        elseif ($jetzt.AlsAdmin) { $teile += T 'fragt noch nach (Admin-Haken gesetzt)' }
     }
-    if (-not (Test-Path -LiteralPath $Eintrag.Programm -PathType Leaf)) { $teile += 'Programm fehlt' }
-    if ($teile.Count) { $teile -join ', ' } else { 'in Ordnung' }
+    if (-not (Test-Path -LiteralPath $Eintrag.Programm -PathType Leaf)) { $teile += T 'Programm fehlt' }
+    [pscustomobject]@{ Ok = ($teile.Count -eq 0); Text = $(if ($teile.Count) { $teile -join ', ' } else { T 'in Ordnung' }) }
 }

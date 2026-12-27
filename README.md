@@ -1,139 +1,141 @@
 # UAC-Frei
 
-Startet ausgewählte Programme mit Adminrechten, ohne dass jedes Mal die UAC-Abfrage kommt.
+**English** | [Deutsch](README.de.md)
 
-**Start:** `UAC-Frei starten.cmd` in diesem Ordner; `Verknuepfung-auf-Desktop.cmd` legt dafür eine
-Desktop-Verknüpfung an.
-Beides fragt einmal nach Adminrechten – das ist nötig, um Aufgaben anzulegen.
+"UAC-free": starts selected programs with administrator rights without the UAC prompt appearing every time.
+The interface is available in English and German.
 
-## Wie es arbeitet
+**Start:** `UAC-Frei starten.cmd` in this folder; `Verknuepfung-auf-Desktop.cmd` creates a desktop shortcut for
+it. Both ask for administrator rights once – this is needed to create tasks.
 
-1. „App aus dem Startmenü“: Der Auswahldialog öffnet im Startmenü (alle Benutzer); das eigene
-   Startmenü und der Desktop stehen links als Schnellzugriff. Du wählst den Eintrag der App (`.lnk`).
-   Seit 18.12.2026 sucht das Werkzeug dabei alle weiteren Verknüpfungen auf dasselbe Programm mit
-   denselben Argumenten (beide Startmenüs, beide Desktops, angeheftete Symbole unter `User Pinned`)
-   und baut sie gleich mit um – alle starten dieselbe Aufgabe. So startet die App aus dem Startmenü
-   direkt als Administrator, egal welche ihrer Verknüpfungen du gewählt hast. Gibt es im Startmenü
-   keine passende Verknüpfung, warnt der Bestätigungsdialog.
-2. Das Werkzeug legt in der Aufgabenplanung unter `UAC-Frei\` eine Aufgabe für das Programm an,
-   mit „Mit höchsten Privilegien ausführen“ und ohne Zeitplan (sie läuft nur, wenn du sie startest).
-3. Ist an der Verknüpfung „Als Administrator ausführen“ angehakt, wird das Häkchen entfernt –
-   sonst würde Windows weiter nachfragen, nur eben für `schtasks.exe`. Beim Zurücknehmen kommt es
-   wieder. (Das Häkchen steckt nicht in den normalen Feldern einer Verknüpfung, sondern als Bit im
-   Dateikopf.)
-4. Die Verknüpfung wird so umgeschrieben, dass sie diese Aufgabe startet:
-   `schtasks.exe /run /tn "UAC-Frei\<Name>"`. Symbol und Name bleiben, das Fenster von `schtasks`
-   ist auf „minimiert“ gestellt und damit unsichtbar.
+## How it works
 
-Das sind reine Windows-Bordmittel. An den UAC-Einstellungen selbst ändert sich nichts.
+1. "App from the Start menu": The file dialog opens in the Start menu (all users); your own Start menu and the
+   desktop are available as shortcuts on the left. You choose the app's entry (`.lnk`). The tool then looks for
+   all other shortcuts to the same program with the same arguments (both Start menus, both desktops, pinned
+   icons under `User Pinned`) and converts them too – they all start the same task. That way the app starts
+   directly as administrator from the Start menu, no matter which of its shortcuts you chose. If the Start menu
+   has no matching shortcut, the confirmation dialog warns you.
+2. The tool creates a task for the program in Task Scheduler under `UAC-Frei\`, with "Run with highest
+   privileges" and without a schedule (it only runs when you start it).
+3. If "Run as administrator" is checked on the shortcut, the check mark is cleared – otherwise Windows would
+   keep prompting, just for `schtasks.exe`. Undoing brings it back. (The check mark is not one of the regular
+   fields of a shortcut but a bit in the file header.)
+4. The shortcut is rewritten to start this task: `schtasks.exe /run /tn "UAC-Frei\<name>"`. Icon and name stay
+   the same; the `schtasks` window is set to "minimized" and therefore invisible.
 
-## Was damit nicht geht
+These are all built-in Windows features. The UAC settings themselves are not changed.
 
-- **Nur über die umgebauten Verknüpfungen.** Startest du das Programm anders (direkt über die `.exe`,
-  per Doppelklick auf eine Datei, über die Startmenü-Suche nach der EXE, über eine Verknüpfung mit
-  anderen Argumenten), kommt die Abfrage wie bisher.
-- **Angeheftete Symbole** in der Taskleiste werden mitgenommen, wenn sie dasselbe Programm starten
-  (`%AppData%\Microsoft\Internet Explorer\Quick Launch\User Pinned`). Ein Symbol, das du erst
-  nach dem Umbau anheftest, ist neu – dann die App einmal zurücknehmen und neu aufnehmen.
-- **Store-Apps** lassen sich nicht über eine geplante Aufgabe starten.
-- **Argumente** werden fest aus der Verknüpfung übernommen. Dateien, die du auf die Verknüpfung
-  ziehst, kommen beim Programm nicht an.
-- **Nach einer Neuinstallation** des Programms ist seine Verknüpfung oft wieder die ursprüngliche.
-  Dann erscheint sie in der Liste als „Verknüpfung wieder original“ und du baust sie neu um.
-- Das Programm läuft danach als Kind der Aufgabenplanung, nicht als Kind des Explorers. Für normale
-  Programme mit Fenster ist das ohne Belang.
+## What it cannot do
 
-## Sicherheit
+- **Only through the converted shortcuts.** If you start the program another way (directly through the `.exe`,
+  by double-clicking a file, by searching for the EXE in the Start menu, through a shortcut with other
+  arguments), the prompt appears as before.
+- **Pinned icons** in the taskbar are converted if they start the same program
+  (`%AppData%\Microsoft\Internet Explorer\Quick Launch\User Pinned`). An icon you pin after the conversion is
+  new – undo the app once and add it again.
+- **Store apps** cannot be started through a scheduled task.
+- **Arguments** are taken from the shortcut and fixed. Files you drag onto the shortcut do not reach the
+  program.
+- **After reinstalling** the program, its shortcut is often the original one again. It then shows up in the
+  list as "shortcut back to original" and you convert it again.
+- The program then runs as a child of Task Scheduler, not of Explorer. For normal programs with a window this
+  makes no difference.
 
-Eine Aufgabe mit höchsten Privilegien startet das Programm ohne Rückfrage als Administrator. Deshalb
-prüft das Werkzeug vor dem Umbau, ob die Programmdatei oder ihr Ordner auch ohne Adminrechte
-beschreibbar ist, und warnt dann. Der Grund: Könnte ein beliebiges Programm die Datei austauschen,
-bekäme der ausgetauschte Inhalt beim nächsten Start still Adminrechte.
+## Security
 
-**Nimm das also nur für Programme unter `C:\Program Files` oder `C:\Program Files (x86)`,** nicht für
-Programme in `Downloads`, `AppData` oder auf dem Desktop.
+A task with highest privileges starts the program as administrator without asking. Before converting, the tool
+therefore checks whether the program file or its folder can be written to without administrator rights, and
+warns you if so. The reason: if any program could replace the file, the replaced content would silently get
+administrator rights at the next start.
 
-Außerdem wird angezeigt, was das Programm laut seinem Manifest verlangt:
+**So only use this for programs under `C:\Program Files` or `C:\Program Files (x86)`,** not for programs in
+`Downloads`, `AppData` or on the desktop.
 
-| Anzeige | Bedeutung |
+It also shows what the program requests according to its manifest:
+
+| Shown | Meaning |
 |---|---|
-| `requireAdministrator` | verlangt immer Adminrechte – der Umbau hilft sicher |
-| `highestAvailable` | nimmt die höchsten verfügbaren Rechte – der Umbau hilft |
-| `asInvoker` | fordert beim Start keine Rechte an; die Abfrage kommt dann aus dem Programm selbst (wie beim Task-Manager). Über die Aufgabe läuft es von Anfang an erhöht, meistens entfällt die Abfrage trotzdem |
+| `requireAdministrator` | always requires administrator rights – converting definitely helps |
+| `highestAvailable` | takes the highest available rights – converting helps |
+| `asInvoker` | does not request rights at startup; the prompt then comes from the program itself (as with Task Manager). Through the task it runs elevated from the beginning, so the prompt usually disappears anyway |
 
-## Zurücknehmen
+## Undo
 
-Jede umgebaute Verknüpfung ist eine eigene Karte (unten steht, ob Startmenü, Desktop oder
-Taskleiste). Karte auswählen, „Zurücknehmen“ (oder Taste Entf): Alle Verknüpfungen derselben App
-zeigen wieder auf das Programm, die Aufgabe wird gelöscht, Windows fragt dann wieder nach. (Im Kern
-nimmt `Nimm-Zurueck` eine einzelne Verknüpfung zurück und löscht die Aufgabe erst, wenn keine andere
-sie mehr startet; `Nimm-ZurueckAlle` nimmt die ganze App zurück.) Das Schildchen rechts an jeder
-Karte zeigt den Zustand: grün „ohne Abfrage“, rot mit Grund, wenn etwas von außen verändert wurde
-(Aufgabe gelöscht, Verknüpfung ersetzt, Programm weg, Admin-Haken wieder gesetzt).
+Every converted shortcut has its own card (its tooltip says whether it is Start menu, desktop or taskbar).
+Select a card and click "Undo" (or press Del): all shortcuts of the same app point to the program again, the task
+is deleted, and Windows prompts again. (In the core, `Nimm-Zurueck` restores a single shortcut and only deletes
+the task when no other shortcut uses it; `Nimm-ZurueckAlle` restores the whole app.) The badge on the right of
+each card shows its state: green "no prompt", red with the reason if something was changed from outside (task
+deleted, shortcut replaced, program gone, administrator check box set again).
 
-## Oberfläche
+## User interface
 
-- **Hell oder dunkel** richtet sich nach der Windows-Einstellung für Apps (Einstellungen →
-  Personalisierung → Farben). Erzwingen lässt es sich mit `uac-frei.ps1 -Design hell` bzw.
-  `-Design dunkel`.
-- **Tasten:** F5 aktualisiert die Liste, Entf nimmt die gewählte Karte zurück, ein Doppelklick auf
-  eine Karte startet das Programm über die Aufgabe.
-- **Protokoll:** der Knopf ganz rechts unten blendet es ein und aus; die letzte Meldung steht immer in
-  der Zeile ganz unten.
-- **Start dauert rund zwei Sekunden** (gemessen ohne die UAC-Abfrage), weil Windows PowerShell die Fenstertechnik (WPF) erst beim Start übersetzt. Danach
-  reagiert alles sofort.
+- **Light or dark** follows the Windows setting for apps (Settings → Personalization → Colors). Force it with
+  `-Design hell` (light) or `-Design dunkel` (dark).
+- **Language:** follows the Windows display language (German → German, anything else → English). Change it at
+  the bottom right under "Sprache / Language" or at startup with `-Sprache en` or `-Sprache de`, e.g.
+  `"UAC-Frei starten.cmd" -Sprache en`. Error messages and account names supplied by Windows itself stay in the
+  Windows language.
+- **Keys:** F5 refreshes the list, Del undoes the selected card, double-clicking a card starts the program
+  through its task.
+- **Log:** the button at the far right of the button row shows and hides it; the latest message is always in
+  the bottom line.
+- **Starting takes about two seconds** (measured without the UAC prompt), because Windows PowerShell only
+  compiles the window technology (WPF) at startup. After that everything responds immediately.
 
-## Dateien
+## Files
 
-| Datei | Zweck |
+| File | Purpose |
 |---|---|
-| `UAC-Frei starten.cmd` | Starter |
-| `starter.ps1` | fordert Adminrechte an, zeigt Startfehler als Meldung |
-| `uac-frei.ps1` | Oberfläche (WPF, gehört zu Windows) |
-| `kern.ps1` | Logik (Verknüpfungen, Aufgaben, Prüfungen) |
-| `Verknuepfung-auf-Desktop.cmd` | legt die Desktop-Verknüpfung an (bzw. erneuert sie) |
-| `desktop-verknuepfung.ps1` | dasselbe als Skript; `-Entfernen` löscht die Verknüpfung wieder |
-| `selbsttest.ps1` | prüft den Kern durch: legt eine Testaufgabe an und nimmt sie wieder zurück |
-| `daten\eintraege.json` | Liste der umgebauten Verknüpfungen mit allen Originalwerten |
-| `daten\sicherung\` | Kopie jeder Verknüpfung vor dem Umbau |
+| `UAC-Frei starten.cmd` | launcher |
+| `starter.ps1` | asks for administrator rights, shows startup errors as a message |
+| `uac-frei.ps1` | user interface (WPF, part of Windows) |
+| `kern.ps1` | logic (shortcuts, tasks, checks) |
+| `sprache.ps1` | language selection and English texts |
+| `Verknuepfung-auf-Desktop.cmd` | creates (or renews) the desktop shortcut |
+| `desktop-verknuepfung.ps1` | the same as a script; `-Entfernen` removes the shortcut again |
+| `selbsttest.ps1` | tests the core: creates a test task and removes it again; with `-OhneAufgaben` without a real task and without administrator rights |
+| `uebersetzung-pruefen.ps1` | checks that every visible text is translated (changes nothing) |
+| `daten\eintraege.json` | list of converted shortcuts with all original values |
+| `daten\einstellungen.json` | selected language |
+| `daten\sicherung\` | copy of every shortcut before the conversion |
 
-## Portabel
+## Portable
 
-Der ganze Ordner lässt sich beliebig verschieben oder kopieren, auch auf einen Stick: Alle Pfade im
-Werkzeug sind relativ zum eigenen Ordner, es wird nichts installiert und nichts in der Registry
-abgelegt.
+You can move or copy the whole folder anywhere, even to a USB stick: all paths in the tool are relative to its
+own folder, nothing is installed and nothing is stored in the registry.
 
-- **Nach dem Verschieben** `Verknuepfung-auf-Desktop.cmd` erneut aufrufen – die alte Verknüpfung
-  zeigt sonst auf den alten Pfad.
-- **Bereits umgebaute Verknüpfungen bleiben gültig.** Sie hängen an der Aufgabenplanung von Windows,
-  nicht an diesem Ordner.
-- **Die Aufgaben selbst wandern nicht mit.** Auf einem anderen Rechner ist die Liste zwar da, die
-  Einträge melden dann aber „Aufgabe fehlt“.
+- **After moving it**, run `Verknuepfung-auf-Desktop.cmd` again – otherwise the old shortcut points to the old
+  path.
+- **Shortcuts that are already converted stay valid.** They depend on Windows Task Scheduler, not on this
+  folder.
+- **The tasks themselves do not move along.** On another PC the list is there, but the entries report "task
+  missing".
 
-Die Skripte sind **UTF-8 mit BOM** gespeichert. Ohne BOM liest Windows PowerShell 5.1 die Umlaute
-falsch, und die Datei lässt sich nicht mehr ausführen.
+The scripts are saved as **UTF-8 with BOM**. Without the BOM, Windows PowerShell 5.1 misreads the umlauts and
+the files no longer run.
 
-Selbsttest: `powershell -NoProfile -ExecutionPolicy Bypass -File selbsttest.ps1` (als Administrator).
+Self-test: `powershell -NoProfile -ExecutionPolicy Bypass -File selbsttest.ps1` (as administrator), or with
+`-OhneAufgaben` (no administrator rights, creates no real task).
 
-**Tempo beim Start:** Ob die Aufgabe eines Eintrags noch da ist, fragt die Liste direkt bei
-der Aufgabenplanung ab (`Test-AufgabeVorhanden` in `kern.ps1`), nicht über `Get-ScheduledTask`. Dessen
-erster Aufruf lädt ein ganzes Modul und kostete bei jedem Start rund eine Sekunde.
+**Startup speed:** To find out whether an entry's task still exists, the list asks Task Scheduler directly
+(`Test-AufgabeVorhanden` in `kern.ps1`) instead of using `Get-ScheduledTask`, whose first call loads a whole
+module and cost about a second at every start.
 
-## Wenn es nicht funktioniert
+## Troubleshooting
 
-- **Es kommt weiter eine Abfrage:** Sieh zuerst auf das Schildchen an der Karte – steht dort
-  „fragt noch nach (Admin-Haken gesetzt)“, wurde das Häkchen nachträglich wieder gesetzt
-  (Eigenschaften der Verknüpfung, Erweitert). Sonst erhöht sich das Programm erst im Betrieb selbst,
-  oder ein Updater startet getrennt. Prüfe mit „Starten“, ob der Start über die Aufgabe abfragefrei
-  ist.
-- **Kurzes schwarzes Fenster:** `schtasks` läuft minimiert, sollte also unsichtbar bleiben. Falls doch
-  etwas aufblitzt, liegt es an der Fensterverwaltung von Windows und lässt sich nicht weiter drücken.
-- **Nichts passiert:** Aufgabenplanung öffnen (Knopf in der Oberfläche), unter `UAC-Frei` die Aufgabe
-  suchen und dort „Ausführen“ wählen. Das Verlaufsregister zeigt den Fehler.
-- **„Administratorschutz“ von Windows 11:** Ist er eingeschaltet, kann sich das Verhalten ändern.
-  Getestet wurde nur im klassischen UAC-Modus (Administratorschutz aus).
+- **The prompt still appears:** First look at the badge on the card – if it says "still prompts (administrator
+  check box set)", the check mark was set again later (shortcut properties, Advanced). Otherwise the program
+  elevates itself while running, or an updater starts separately. Use "Start" to check whether starting through
+  the task works without a prompt.
+- **A black window flashes briefly:** `schtasks` runs minimized and should stay invisible. If something flashes
+  anyway, it is due to Windows window management and cannot be reduced further.
+- **Nothing happens:** Open Task Scheduler (button in the interface), find the task under `UAC-Frei` and choose
+  "Run". The History tab shows the error.
+- **"Administrator protection" in Windows 11:** If it is turned on, the behavior may differ. Only the classic
+  UAC mode was tested (administrator protection off).
 
+## License
 
-## Lizenz
-
-MIT, siehe [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).

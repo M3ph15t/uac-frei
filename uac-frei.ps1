@@ -3,11 +3,13 @@
 # Start über die Desktop-Verknüpfung oder „UAC-Frei starten.cmd“.
 #
 # -Design auto|hell|dunkel   auto folgt der Windows-Einstellung für Apps
+# -Sprache auto|de|en        auto folgt der Anzeigesprache von Windows; ohne Angabe gilt die gespeicherte Wahl
 # -OhneAnzeige               baut alles auf, zeigt aber kein Fenster (für Prüfungen)
 
 [CmdletBinding()]
 param(
     [ValidateSet('auto', 'hell', 'dunkel')][string]$Design = 'auto',
+    [ValidateSet('auto', 'de', 'en')][string]$Sprache,
     [switch]$OhneAnzeige
 )
 
@@ -15,6 +17,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'kern.ps1')
+if ($Sprache) { Setze-Sprache $Sprache }
 
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 
@@ -249,6 +252,81 @@ $script:RessourcenXaml = @'
         </Setter.Value>
     </Setter>
 </Style>
+
+<!-- Auswahlfeld (ComboBox) -->
+<Style x:Key="AuswahlEintrag" TargetType="ComboBoxItem">
+    <Setter Property="Foreground" Value="{StaticResource Text}"/>
+    <Setter Property="Padding" Value="10,7"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Template">
+        <Setter.Value>
+            <ControlTemplate TargetType="ComboBoxItem">
+                <Border x:Name="R" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}" Margin="0,1">
+                    <ContentPresenter/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsSelected" Value="True">
+                        <Setter TargetName="R" Property="Background" Value="{StaticResource Auswahl}"/>
+                    </Trigger>
+                    <Trigger Property="IsHighlighted" Value="True">
+                        <Setter TargetName="R" Property="Background" Value="{StaticResource FlaecheHover}"/>
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value>
+    </Setter>
+</Style>
+<Style x:Key="Auswahlfeld" TargetType="ComboBox">
+    <Setter Property="Foreground" Value="{StaticResource Text}"/>
+    <Setter Property="Height" Value="36"/>
+    <Setter Property="MaxDropDownHeight" Value="336"/>
+    <Setter Property="ItemContainerStyle" Value="{StaticResource AuswahlEintrag}"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="ScrollViewer.CanContentScroll" Value="False"/>
+    <Setter Property="Template">
+        <Setter.Value>
+            <ControlTemplate TargetType="ComboBox">
+                <Grid>
+                    <ToggleButton x:Name="Knopf" Focusable="False" ClickMode="Press" Cursor="Hand"
+                                  IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                        <ToggleButton.Template>
+                            <ControlTemplate TargetType="ToggleButton">
+                                <Border x:Name="R" Background="{StaticResource Bg}" BorderBrush="{StaticResource Rand}" BorderThickness="1" CornerRadius="8">
+                                    <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Symbole}" FontSize="11" Foreground="{StaticResource Gedaempft}"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,1,12,0"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="R" Property="Background" Value="{StaticResource FlaecheHover}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="R" Property="BorderBrush" Value="{StaticResource Akzent}"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </ToggleButton.Template>
+                    </ToggleButton>
+                    <ContentPresenter IsHitTestVisible="False" Margin="12,0,34,0" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                      Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+                    <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="4" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
+                           IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}}">
+                        <Border Background="{StaticResource Flaeche}" BorderBrush="{StaticResource Rand}" BorderThickness="1" CornerRadius="10" Padding="5"
+                                MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsPresenter/>
+                            </ScrollViewer>
+                        </Border>
+                    </Popup>
+                </Grid>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter Property="Opacity" Value="0.4"/>
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value>
+    </Setter>
+</Style>
 '@
 foreach ($k in $FARBEN.Keys) { $script:RessourcenXaml = $script:RessourcenXaml.Replace("{{$k}}", $FARBEN[$k]) }
 
@@ -295,7 +373,7 @@ $script:Fenster = $null
 $script:DialogHaken = $null   # nur für Prüfungen: ersetzt ShowDialog
 
 function Neues-Fenster([string]$Xaml) {
-    $x = $Xaml.Replace('{{Kopf}}', $FENSTER_KOPF).Replace('{{Ressourcen}}', $script:RessourcenXaml)
+    $x = (Uebersetze-Xaml $Xaml).Replace('{{Kopf}}', $FENSTER_KOPF).Replace('{{Ressourcen}}', $script:RessourcenXaml)
     $f = [Windows.Markup.XamlReader]::Parse($x)
     if ($script:Symbol) { $f.Icon = $script:Symbol }
     # dunkle Titelleiste passend zum Design (DWMWA_USE_IMMERSIVE_DARK_MODE = 20)
@@ -434,7 +512,7 @@ $HAUPT_XAML = @'
                 <Button x:Name="BtnWaehlen" Grid.Column="2" Style="{StaticResource KnopfHaupt}" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Style="{StaticResource Zeichen}" Text="&#xE710;" FontSize="13"/>
-                        <TextBlock Text="App aus dem Startmenü" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBlock Text="{{T:App aus dem Startmenü}}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
             </Grid>
@@ -445,7 +523,7 @@ $HAUPT_XAML = @'
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Style="{StaticResource Zeichen}" Text="&#xE7BA;" Foreground="{StaticResource WarnFg}" FontSize="16"/>
                     <TextBlock Foreground="{StaticResource WarnFg}" VerticalAlignment="Center"
-                               Text="Ohne Adminrechte gestartet – Aufgaben lassen sich so nicht anlegen oder löschen."/>
+                               Text="{{T:Ohne Adminrechte gestartet – Aufgaben lassen sich so nicht anlegen oder löschen.}}"/>
                 </StackPanel>
             </Border>
 
@@ -458,45 +536,45 @@ $HAUPT_XAML = @'
                 <StackPanel x:Name="Leer" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed">
                     <TextBlock FontFamily="{StaticResource Symbole}" Text="&#xEA18;" FontSize="46" HorizontalAlignment="Center"
                                Foreground="{StaticResource Rand}"/>
-                    <TextBlock Text="Noch nichts umgebaut" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+                    <TextBlock Text="{{T:Noch nichts umgebaut}}" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,0"/>
                     <TextBlock HorizontalAlignment="Center" TextAlignment="Center" Margin="0,6,0,0" Foreground="{StaticResource Gedaempft}"
-                               Text="Wähle oben eine App aus dem Startmenü aus. Danach startet&#x0a;sie von dort (und vom Desktop) ohne Abfrage als Administrator."/>
+                               Text="{{T:Wähle oben eine App aus dem Startmenü aus. Danach startet&#x0a;sie von dort (und vom Desktop) ohne Abfrage als Administrator.}}"/>
                 </StackPanel>
             </Grid>
 
             <!-- Aktionen -->
             <Grid Grid.Row="3" Margin="0,10,0,0">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-                    <Button x:Name="BtnTesten" Style="{StaticResource Knopf}" Margin="0,0,8,0" ToolTip="Startet das Programm über die Aufgabe (auch per Doppelklick)">
+                    <Button x:Name="BtnTesten" Style="{StaticResource Knopf}" Margin="0,0,8,0" ToolTip="{{T:Startet das Programm über die Aufgabe (auch per Doppelklick)}}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Zeichen}" Text="&#xE768;"/>
-                            <TextBlock Text="Starten" VerticalAlignment="Center"/>
+                            <TextBlock Text="{{T:Starten}}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="BtnOrdner" Style="{StaticResource Knopf}" Margin="0,0,8,0" ToolTip="Zeigt die Verknüpfung im Explorer">
+                    <Button x:Name="BtnOrdner" Style="{StaticResource Knopf}" Margin="0,0,8,0" ToolTip="{{T:Zeigt die Verknüpfung im Explorer}}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Zeichen}" Text="&#xE838;"/>
-                            <TextBlock Text="Im Explorer zeigen" VerticalAlignment="Center"/>
+                            <TextBlock Text="{{T:Im Explorer zeigen}}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="BtnZurueck" Style="{StaticResource Knopf}" ToolTip="Verknüpfung wiederherstellen und Aufgabe löschen (Entf)">
+                    <Button x:Name="BtnZurueck" Style="{StaticResource Knopf}" ToolTip="{{T:Verknüpfung wiederherstellen und Aufgabe löschen (Entf)}}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Zeichen}" Text="&#xE7A7;"/>
-                            <TextBlock Text="Zurücknehmen" VerticalAlignment="Center"/>
+                            <TextBlock Text="{{T:Zurücknehmen}}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button x:Name="BtnPlanung" Style="{StaticResource Knopf}" Margin="0,0,8,0" ToolTip="Öffnet die Aufgabenplanung von Windows">
+                    <Button x:Name="BtnPlanung" Style="{StaticResource Knopf}" Margin="0,0,8,0" ToolTip="{{T:Öffnet die Aufgabenplanung von Windows}}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Zeichen}" Text="&#xE787;"/>
-                            <TextBlock Text="Aufgabenplanung" VerticalAlignment="Center"/>
+                            <TextBlock Text="{{T:Aufgabenplanung}}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="BtnLaden" Style="{StaticResource Knopf}" Padding="11,0" Margin="0,0,8,0" ToolTip="Aktualisieren (F5)">
+                    <Button x:Name="BtnLaden" Style="{StaticResource Knopf}" Padding="11,0" Margin="0,0,8,0" ToolTip="{{T:Aktualisieren (F5)}}">
                         <TextBlock Style="{StaticResource Zeichen}" Text="&#xE72C;" Margin="0"/>
                     </Button>
-                    <Button x:Name="BtnProtokoll" Style="{StaticResource Knopf}" Padding="11,0" ToolTip="Protokoll ein- oder ausblenden">
+                    <Button x:Name="BtnProtokoll" Style="{StaticResource Knopf}" Padding="11,0" ToolTip="{{T:Protokoll ein- oder ausblenden}}">
                         <TextBlock Style="{StaticResource Zeichen}" Text="&#xE8FD;" Margin="0"/>
                     </Button>
                 </StackPanel>
@@ -509,9 +587,16 @@ $HAUPT_XAML = @'
                          VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
             </Border>
 
-            <!-- Statuszeile -->
-            <TextBlock x:Name="Status" Grid.Row="5" Foreground="{StaticResource Gedaempft}" FontSize="12"
-                       Margin="2,10,0,0" TextTrimming="CharacterEllipsis"/>
+            <!-- Statuszeile und Sprachwahl -->
+            <Grid Grid.Row="5" Margin="2,10,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock x:Name="Status" Foreground="{StaticResource Gedaempft}" FontSize="12" VerticalAlignment="Center"
+                           Margin="0,0,16,0" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="1" Text="Sprache / Language" Foreground="{StaticResource Gedaempft}" FontSize="12"
+                           VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <ComboBox x:Name="FeldSprache" Grid.Column="2" Style="{StaticResource Auswahlfeld}" Width="124" Height="28" FontSize="12"
+                          AutomationProperties.Name="Sprache / Language" ToolTip="{{T:Automatisch folgt der Anzeigesprache von Windows.}}"/>
+            </Grid>
         </Grid>
     </Grid>
 </Window>
@@ -534,6 +619,7 @@ $BtnZurueck      = $Fenster.FindName('BtnZurueck')
 $BtnPlanung      = $Fenster.FindName('BtnPlanung')
 $BtnLaden        = $Fenster.FindName('BtnLaden')
 $BtnProtokoll    = $Fenster.FindName('BtnProtokoll')
+$FeldSprache     = $Fenster.FindName('FeldSprache')
 $Fenster.FindName('KopfBild').Source = $script:Symbol
 
 function Protokoll([string]$Text) {
@@ -543,8 +629,8 @@ function Protokoll([string]$Text) {
 }
 
 function Zeige-Fehler([string]$Text) {
-    Protokoll "FEHLER: $Text"
-    [void](Zeige-Meldung -Text $Text -Kopf 'Das hat nicht geklappt' -Art Fehler)
+    Protokoll (T 'FEHLER: {0}' $Text)
+    [void](Zeige-Meldung -Text $Text -Kopf (T 'Das hat nicht geklappt') -Art Fehler)
 }
 
 function Setze-Knoepfe {
@@ -558,26 +644,31 @@ function Lade-Liste {
     $eintraege = @()
     try { $eintraege = @(Lade-Eintraege) } catch { Zeige-Fehler $_.Exception.Message }
 
+    $probleme = 0
+    $desktops = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('CommonDesktopDirectory')) | Where-Object { $_ }
     $zeilen = New-Object System.Collections.ArrayList
     foreach ($e in $eintraege) {
-        $zustand = 'nicht prüfbar'
+        $zustand = [pscustomobject]@{ Ok = $false; Text = (T 'nicht prüfbar') }
         try { $zustand = Hole-Zustand $e } catch { }
-        $ok = ($zustand -eq 'in Ordnung')
+        $ok = $zustand.Ok
+        if (-not $ok) { $probleme++ }
 
         $datum = [string]$e.Angelegt
-        try { $datum = [datetime]::ParseExact($datum, 'yyyy-MM-dd HH:mm:ss', $null).ToString('dd.MM.yyyy') } catch { }
+        try { $datum = [datetime]::ParseExact($datum, 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture); $datum = Zeige-Datum $datum 'dd.MM.yyyy' 'd' } catch { }
 
         $z = New-Object UacFrei.Zeile
         $z.Name      = [IO.Path]::GetFileNameWithoutExtension([string]$e.Lnk)
         $z.Programm  = [string]$e.Programm
         $z.Lnk       = [string]$e.Lnk
-        $z.Zustand   = if ($ok) { 'ohne Abfrage' } else { $zustand }
+        $z.Zustand   = if ($ok) { T 'ohne Abfrage' } else { $zustand.Text }
         $z.Angelegt  = $datum
-        $ort = if (Test-ImStartmenue ([string]$e.Lnk)) { 'Startmenü' }
-               elseif ([string]$e.Lnk -match '\\User Pinned\\') { 'Taskleiste' }
-               elseif ([string]$e.Lnk -match '\\Desktop\\') { 'Desktop' }
-               else { 'Verknüpfung' }
-        $z.Hinweis   = "$ort · Aufgabe: $($e.Aufgabenpfad)"
+        # der Desktop-Ordner heißt je nach Windows-Sprache anders, deshalb der Vergleich mit den echten Ordnern
+        $ordner = Split-Path -Parent ([string]$e.Lnk)
+        $ort = if (Test-ImStartmenue ([string]$e.Lnk)) { T 'Startmenü' }
+               elseif ([string]$e.Lnk -match '\\User Pinned\\') { T 'Taskleiste' }
+               elseif ($desktops -contains $ordner -or [string]$e.Lnk -match '\\Desktop\\') { T 'Desktop' }
+               else { T 'Verknüpfung' }
+        $z.Hinweis   = T '{0} · Aufgabe: {1}' $ort $e.Aufgabenpfad
         $z.Bild      = Hole-VerknuepfungsBild ([string]$e.Symbol) ([string]$e.Programm)
         $z.ZustandBg = $Fenster.FindResource($(if ($ok) { 'OkBg' } else { 'FehlerBg' }))
         $z.ZustandFg = $Fenster.FindResource($(if ($ok) { 'OkFg' } else { 'FehlerFg' }))
@@ -585,18 +676,18 @@ function Lade-Liste {
         [void]$zeilen.Add($z)
     }
     $Liste.ItemsSource = $zeilen
-    Zeige-Anzahl $zeilen.Count @($zeilen | Where-Object { $_.Zustand -ne 'ohne Abfrage' }).Count
+    Zeige-Anzahl $zeilen.Count $probleme
     Setze-Knoepfe
 }
 
 function Zeige-Anzahl([int]$Anzahl, [int]$Probleme = 0) {
     $Leer.Visibility = if ($Anzahl -eq 0) { 'Visible' } else { 'Collapsed' }
     $text = switch ($Anzahl) {
-        0       { 'Programme ohne UAC-Abfrage starten' }
-        1       { '1 Verknüpfung umgebaut' }
-        default { "$Anzahl Verknüpfungen umgebaut" }
+        0       { T 'Programme ohne UAC-Abfrage starten' }
+        1       { T '1 Verknüpfung umgebaut' }
+        default { T '{0} Verknüpfungen umgebaut' $Anzahl }
     }
-    if ($Probleme -gt 0) { $text += " · $Probleme mit Problem" }
+    if ($Probleme -gt 0) { $text += T ' · {0} mit Problem' $Probleme }
     $Untertitel.Text = $text
 }
 
@@ -608,7 +699,7 @@ function Hole-Auswahl {
 # ---------------------------------------------------------------- Bestätigung vor dem Umbau
 
 $UMBAU_XAML = @'
-<Window {{Kopf}} Title="Verknüpfung umbauen" Width="660" SizeToContent="Height" MaxHeight="860" ResizeMode="NoResize"
+<Window {{Kopf}} Title="{{T:Verknüpfung umbauen}}" Width="660" SizeToContent="Height" MaxHeight="860" ResizeMode="NoResize"
         ShowInTaskbar="False" Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}">
     <Window.Resources>{{Ressourcen}}</Window.Resources>
     <Grid Background="{StaticResource Bg}">
@@ -623,7 +714,7 @@ $UMBAU_XAML = @'
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock x:Name="Name" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="19" FontWeight="SemiBold"
                                TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="Künftig ohne UAC-Abfrage starten?" Foreground="{StaticResource Gedaempft}" Margin="0,1,0,0"/>
+                    <TextBlock Text="{{T:Künftig ohne UAC-Abfrage starten?}}" Foreground="{StaticResource Gedaempft}" Margin="0,1,0,0"/>
                 </StackPanel>
             </Grid>
 
@@ -635,7 +726,7 @@ $UMBAU_XAML = @'
                         </Grid>
                     </Border>
 
-                    <TextBlock Text="DAS PASSIERT" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Gedaempft}" Margin="2,16,0,6"/>
+                    <TextBlock Text="{{T:DAS PASSIERT}}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Gedaempft}" Margin="2,16,0,6"/>
                     <Border Style="{StaticResource Kasten}">
                         <Grid x:Name="Danach">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="128"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -651,11 +742,11 @@ $UMBAU_XAML = @'
             <Grid Grid.Row="2" Margin="0,20,0,0">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Gedaempft}" FontSize="12" VerticalAlignment="Center" Margin="2,0,16,0"
-                           Text="Gilt nur beim Start über diese Verknüpfung. Das Original wird gesichert und lässt sich zurücknehmen."/>
+                           Text="{{T:Gilt nur beim Start über diese Verknüpfung. Das Original wird gesichert und lässt sich zurücknehmen.}}"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <Button x:Name="BtnNein" Style="{StaticResource Knopf}" Content="Abbrechen" MinWidth="104" Height="38" IsCancel="True"/>
+                    <Button x:Name="BtnNein" Style="{StaticResource Knopf}" Content="{{T:Abbrechen}}" MinWidth="104" Height="38" IsCancel="True"/>
                     <Button x:Name="BtnJa" Style="{StaticResource KnopfHaupt}" MinWidth="104" Margin="8,0,0,0">
-                        <TextBlock Text="Umbauen" FontWeight="SemiBold"/>
+                        <TextBlock Text="{{T:Umbauen}}" FontWeight="SemiBold"/>
                     </Button>
                 </StackPanel>
             </Grid>
@@ -724,20 +815,20 @@ function Zeige-UmbauDialog($P) {
     $f.FindName('Bild').Source = Hole-VerknuepfungsBild ([string]$v.Symbol) ([string]$v.Ziel)
 
     $details = $f.FindName('Details')
-    Fuege-Zeile $f $details 'Verknüpfung' $v.Pfad
-    Fuege-Zeile $f $details 'Programm' $v.Ziel
-    if ($v.Argumente)     { Fuege-Zeile $f $details 'Argumente' $v.Argumente }
-    if ($v.Arbeitsordner) { Fuege-Zeile $f $details 'Arbeitsordner' $v.Arbeitsordner }
-    Fuege-Zeile $f $details 'Rechtebedarf' $P.Rechtebedarf
+    Fuege-Zeile $f $details (T 'Verknüpfung') $v.Pfad
+    Fuege-Zeile $f $details (T 'Programm') $v.Ziel
+    if ($v.Argumente)     { Fuege-Zeile $f $details (T 'Argumente') $v.Argumente }
+    if ($v.Arbeitsordner) { Fuege-Zeile $f $details (T 'Arbeitsordner') $v.Arbeitsordner }
+    Fuege-Zeile $f $details (T 'Rechtebedarf') $P.Rechtebedarf
 
     $danach = $f.FindName('Danach')
-    Fuege-Zeile $f $danach 'Neue Aufgabe' "UAC-Frei\$($P.Aufgabenname) – höchste Privilegien, startet nur auf Abruf"
-    Fuege-Zeile $f $danach 'Verknüpfung' 'startet künftig diese Aufgabe; Name und Symbol bleiben'
+    Fuege-Zeile $f $danach (T 'Neue Aufgabe') (T '{0} – höchste Privilegien, startet nur auf Abruf' "UAC-Frei\$($P.Aufgabenname)")
+    Fuege-Zeile $f $danach (T 'Verknüpfung') (T 'startet künftig diese Aufgabe; Name und Symbol bleiben')
     $weitere = @($P.Weitere)
     if ($weitere.Count) {
-        Fuege-Zeile $f $danach 'Ebenso umgebaut' (($weitere | ForEach-Object { $_ }) -join [Environment]::NewLine)
+        Fuege-Zeile $f $danach (T 'Ebenso umgebaut') (($weitere | ForEach-Object { $_ }) -join [Environment]::NewLine)
     }
-    if ($v.AlsAdmin) { Fuege-Zeile $f $danach 'Admin-Haken' 'wird entfernt – sonst würde Windows weiter nachfragen' }
+    if ($v.AlsAdmin) { Fuege-Zeile $f $danach (T 'Admin-Haken') (T 'wird entfernt – sonst würde Windows weiter nachfragen') }
 
     $kasten = $f.FindName('HinweisKasten')
     $stapel = $f.FindName('Hinweise')
@@ -747,7 +838,7 @@ function Zeige-UmbauDialog($P) {
         foreach ($w in $warnungen) { Fuege-Hinweis $f $stapel 0xE7BA $w 'WarnFg' }
     } else {
         $kasten.Background = $f.FindResource('OkBg')
-        Fuege-Hinweis $f $stapel 0xE930 'Keine Auffälligkeiten: Das Programm liegt in einem Ordner, den nur Administratoren ändern können.' 'OkFg'
+        Fuege-Hinweis $f $stapel 0xE930 (T 'Keine Auffälligkeiten: Das Programm liegt in einem Ordner, den nur Administratoren ändern können.') 'OkFg'
     }
 
     $ja = $f.FindName('BtnJa'); $nein = $f.FindName('BtnNein')
@@ -765,12 +856,12 @@ function Zeige-UmbauDialog($P) {
 
 function Aktion-Waehlen {
     if (-not (Test-Erhoeht)) {
-        Zeige-Fehler 'Ohne Adminrechte lässt sich keine Aufgabe anlegen. Bitte über die Desktop-Verknüpfung oder „UAC-Frei starten.cmd“ starten.'
+        Zeige-Fehler (T 'Ohne Adminrechte lässt sich keine Aufgabe anlegen. Bitte über die Desktop-Verknüpfung oder „UAC-Frei starten.cmd“ starten.')
         return
     }
     $dlg = New-Object Microsoft.Win32.OpenFileDialog
-    $dlg.Title = 'App im Startmenü auswählen'
-    $dlg.Filter = 'Verknüpfungen (*.lnk)|*.lnk|Alle Dateien (*.*)|*.*'
+    $dlg.Title = T 'App im Startmenü auswählen'
+    $dlg.Filter = T 'Verknüpfungen (*.lnk)|*.lnk|Alle Dateien (*.*)|*.*'
     $dlg.Multiselect = $true
     $dlg.DereferenceLinks = $false   # sonst liefert der Dialog das Ziel statt der .lnk
     # Startmenü für alle Benutzer – dort liegen die meisten Apps; das eigene Startmenü und der
@@ -794,15 +885,15 @@ function Aktion-Waehlen {
         try {
             $p = Pruefe-Verknuepfung $pfad
             if ($p.Fehler) { Zeige-Fehler "${name}: $($p.Fehler)"; continue }
-            if (-not (Zeige-UmbauDialog $p)) { Protokoll "Abgebrochen: $name"; continue }
+            if (-not (Zeige-UmbauDialog $p)) { Protokoll (T 'Abgebrochen: {0}' $name); continue }
             $r = Baue-UmMitWeiteren $p
             foreach ($e in @($r.Eintraege)) {
                 $erledigt += $e.Lnk
-                Protokoll "Umgebaut: $($e.Lnk) startet jetzt über die Aufgabe $($e.Aufgabenpfad)"
+                Protokoll (T 'Umgebaut: {0} startet jetzt über die Aufgabe {1}' $e.Lnk $e.Aufgabenpfad)
             }
-            foreach ($m in @($r.Fehler)) { Protokoll "Nicht umgebaut: $m" }
+            foreach ($m in @($r.Fehler)) { Protokoll (T 'Nicht umgebaut: {0}' $m) }
             if (@($r.Fehler).Count) {
-                Zeige-Fehler ("$name ist umgebaut, aber nicht jede weitere Verknüpfung:" + [Environment]::NewLine + (@($r.Fehler) -join [Environment]::NewLine))
+                Zeige-Fehler ((T '{0} ist umgebaut, aber nicht jede weitere Verknüpfung:' $name) + [Environment]::NewLine + (@($r.Fehler) -join [Environment]::NewLine))
             }
         } catch {
             Zeige-Fehler "${name}: $($_.Exception.Message)"
@@ -813,16 +904,16 @@ function Aktion-Waehlen {
 
 function Aktion-Zurueck {
     $e = Hole-Auswahl; if (-not $e) { return }
-    if (-not (Test-Erhoeht)) { Zeige-Fehler 'Ohne Adminrechte lässt sich die Aufgabe nicht löschen.'; return }
+    if (-not (Test-Erhoeht)) { Zeige-Fehler (T 'Ohne Adminrechte lässt sich die Aufgabe nicht löschen.'); return }
     $name = [IO.Path]::GetFileNameWithoutExtension([string]$e.Lnk)
     $anzahl = 1
     try { $anzahl = [Math]::Max(1, @(Hole-Geschwister $e).Count) } catch { }
     $text = if ($anzahl -gt 1) {
-        "Alle $anzahl Verknüpfungen dieser App (Startmenü, Desktop, Taskleiste) zeigen danach wieder direkt auf das Programm, die Aufgabe wird gelöscht. Windows fragt dann wieder nach."
+        T 'Alle {0} Verknüpfungen dieser App (Startmenü, Desktop, Taskleiste) zeigen danach wieder direkt auf das Programm, die Aufgabe wird gelöscht. Windows fragt dann wieder nach.' $anzahl
     } else {
-        'Die Verknüpfung zeigt danach wieder direkt auf das Programm, die Aufgabe wird gelöscht. Windows fragt dann wieder nach.'
+        T 'Die Verknüpfung zeigt danach wieder direkt auf das Programm, die Aufgabe wird gelöscht. Windows fragt dann wieder nach.'
     }
-    $ok = Zeige-Meldung -Art Frage -Kopf "„$name“ zurücknehmen?" -Ja 'Zurücknehmen' -Nein 'Abbrechen' -Text $text
+    $ok = Zeige-Meldung -Art Frage -Kopf (T '„{0}“ zurücknehmen?' $name) -Ja (T 'Zurücknehmen') -Nein (T 'Abbrechen') -Text $text
     if (-not $ok) { return }
     try { foreach ($m in (Nimm-ZurueckAlle $e)) { Protokoll $m } } catch { Zeige-Fehler $_.Exception.Message }
     Lade-Liste
@@ -832,7 +923,7 @@ function Aktion-Testen {
     $e = Hole-Auswahl; if (-not $e) { return }
     try {
         Starte-Aufgabe $e.Aufgabe
-        Protokoll "Gestartet über die Aufgabe $($e.Aufgabenpfad)"
+        Protokoll (T 'Gestartet über die Aufgabe {0}' $e.Aufgabenpfad)
     } catch { Zeige-Fehler $_.Exception.Message }
 }
 
@@ -840,7 +931,7 @@ function Aktion-Ordner {
     $e = Hole-Auswahl; if (-not $e) { return }
     try {
         if (Test-Path -LiteralPath $e.Lnk) { Start-Process explorer.exe "/select,`"$($e.Lnk)`"" }
-        else { Zeige-Fehler "Die Verknüpfung gibt es nicht mehr: $($e.Lnk)" }
+        else { Zeige-Fehler (T 'Die Verknüpfung gibt es nicht mehr: {0}' $e.Lnk) }
     } catch { Zeige-Fehler $_.Exception.Message }
 }
 
@@ -849,7 +940,7 @@ $BtnZurueck.Add_Click({ Aktion-Zurueck })
 $BtnTesten.Add_Click({ Aktion-Testen })
 $BtnOrdner.Add_Click({ Aktion-Ordner })
 $BtnPlanung.Add_Click({ try { Start-Process taskschd.msc } catch { Zeige-Fehler $_.Exception.Message } })
-$BtnLaden.Add_Click({ Lade-Liste; Protokoll 'Liste aktualisiert' })
+$BtnLaden.Add_Click({ Lade-Liste; Protokoll (T 'Liste aktualisiert') })
 $BtnProtokoll.Add_Click({
     $ProtokollKasten.Visibility = if ($ProtokollKasten.Visibility -eq 'Visible') { 'Collapsed' } else { 'Visible' }
     $ProtokollText.ScrollToEnd()
@@ -857,14 +948,51 @@ $BtnProtokoll.Add_Click({
 $Liste.Add_SelectionChanged({ Setze-Knoepfe })
 $Liste.Add_MouseDoubleClick({ if ($Liste.SelectedItem) { Aktion-Testen } })
 $Fenster.Add_KeyDown({
-    if ($_.Key -eq 'F5') { Lade-Liste; Protokoll 'Liste aktualisiert' }
+    if ($_.Key -eq 'F5') { Lade-Liste; Protokoll (T 'Liste aktualisiert') }
     elseif ($_.Key -eq 'Delete' -and $Liste.SelectedItem) { Aktion-Zurueck }
+})
+
+# ---------------------------------------------------------------- Sprachwahl
+
+$script:NeuStarten = $false
+
+foreach ($s in @(@('auto', (T 'Automatisch')), @('de', 'Deutsch'), @('en', 'English'))) {
+    $e = New-Object Windows.Controls.ComboBoxItem
+    $e.Tag = $s[0]
+    $e.Content = $s[1]
+    [void]$FeldSprache.Items.Add($e)
+    if ($s[0] -eq $script:SpracheWahl) { $FeldSprache.SelectedItem = $e }
+}
+
+# Alle Texte entstehen beim Aufbau; eine andere Sprache braucht deshalb einen Neustart des Programms
+function Aktion-Sprache {
+    $wahl = [string]$FeldSprache.SelectedItem.Tag
+    if ($wahl -eq $script:SpracheWahl) { return }
+    Speichere-Sprache $wahl
+    $script:SpracheWahl = $wahl
+    Protokoll (T 'Sprachwahl gespeichert.')
+    if ((Loese-Sprache $wahl) -eq $script:SpracheAktiv) { return }
+    if (Zeige-Meldung -Art Frage -Kopf (T 'Sprache geändert') -Text (T 'Die neue Sprache gilt ab dem nächsten Start. Jetzt neu starten?') -Ja (T 'Neu starten') -Nein (T 'Später')) {
+        $script:NeuStarten = $true
+        $Fenster.Close()
+    }
+}
+# erst nach dem Zuklappen des Auswahlfelds fragen
+$FeldSprache.Add_SelectionChanged({
+    [void]$Fenster.Dispatcher.BeginInvoke([Action]{ try { Aktion-Sprache } catch { Zeige-Fehler $_.Exception.Message } })
 })
 
 # ---------------------------------------------------------------- Start
 
 if (-not (Test-Erhoeht)) { $AdminHinweis.Visibility = 'Visible' }
 Lade-Liste
-Protokoll "Bereit – Daten liegen in $($script:DatenOrdner)"
+Protokoll (T 'Bereit – Daten liegen in {0}' $script:DatenOrdner)
 
-if (-not $OhneAnzeige) { [void]$Fenster.ShowDialog() }
+if (-not $OhneAnzeige) {
+    [void]$Fenster.ShowDialog()
+    # läuft schon mit Adminrechten, deshalb ohne weitere Abfrage
+    if ($script:NeuStarten) {
+        Start-Process -FilePath (Get-Process -Id $PID).Path -WindowStyle Hidden -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$(Join-Path $PSScriptRoot 'starter.ps1')`"", '-Design', $Design)
+    }
+}
